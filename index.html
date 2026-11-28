@@ -62,6 +62,9 @@ section h2.sec small{font:500 15px Barlow;color:var(--mute)}
 .g .pick{font-weight:600;font-size:17px}
 .g .pick .r{font-size:13px;color:var(--mute);font-weight:500}
 .g .vs{font-size:14px;color:var(--mute)}
+.g .line{font-size:13px;color:var(--mute);margin-top:3px}
+.g .line b{font-weight:600}.clv-pos{color:var(--win)}.clv-neg{color:var(--loss)}
+.stat .sub{font-size:13px;color:var(--mute)}
 .g .score{text-align:right;font:700 24px/1 "Barlow Condensed";white-space:nowrap}
 .g .st{text-align:right;font-size:13px;color:var(--mute);white-space:nowrap}
 .g .cov{grid-column:1/-1;font-size:14px;font-weight:600}
@@ -106,7 +109,7 @@ footer{border-top:1px solid var(--line)}
 </div></main>
 
 <footer class="band"><div class="wrap note" id="how">
-  How it works: each pick is graded against the spread (pick's score − opponent's score + spread; above zero covers, zero pushes). Every game is $20: weekly payout = 20 × (CAT wins − losses) − 20 × (AllDay wins − losses), the same way the Ready Ready tab's Weekly Payout works. The ball on the field counts live games the way they stand right now. Cover chance is an estimate: the final margin is treated as a bell curve (about 14 points wide over a full game, narrowing as the clock runs), centred on the spread blended with the pregame win probability from the score feed, and on the current score for live games. Week-win chances add up every remaining game. This page reads your picks straight from the BBI Playbook sheet and live scores from ESPN's public scoreboard, refreshing every minute while it's open.
+  How it works: each pick is graded against the spread (pick's score − opponent's score + spread; above zero covers, zero pushes). Every game is $20: weekly payout = 20 × (CAT wins − losses) − 20 × (AllDay wins − losses), the same way the Ready Ready tab's Weekly Payout works. The ball on the field counts live games the way they stand right now. Cover chance is an estimate: the final margin is treated as a bell curve (about 14 points wide over a full game, narrowing as the clock runs), centred on the spread blended with the pregame win probability from the score feed, and on the current score for live games. Week-win chances add up every remaining game. This page reads your picks straight from the BBI Playbook sheet and live scores from ESPN's public scoreboard, refreshing every minute while it's open. Line value compares the spread you picked at with ESPN's betting line: the line right now before kickoff, then the closing line once the game starts. Positive means you got a better number than the market closed at (picked −10.5 and it closed −12.5 = +2 pts).
 </div></footer>
 
 
@@ -214,7 +217,9 @@ $('cards').innerHTML=P.map(p=>{
    <div class="stat"><div class="k">Final so far</div><div class="v num">${rec(t.lock)}</div></div>
    <div class="stat"><div class="k">Projected record</div><div class="v num">${rec(pr)}</div></div>
    <div class="stat"><div class="k">Projected payout</div><div class="v num money ${my>0?'pos':my<0?'neg':''}">${money(my)}</div></div>
-   <div class="stat"><div class="k">Covering live</div><div class="v num">${t.live.w} of ${t.live.w+t.live.l+t.live.pu}</div></div>
+   <div class="stat"><div class="k">Line value vs close</div>${(()=>{const L=G.filter(g=>g.p===p&&g.clv!=null);if(!L.length)return '<div class="v num">–</div>';
+     const avg=L.reduce((a,g)=>a+g.clv,0)/L.length,b=L.filter(g=>g.clv>0).length;
+     return `<div class="v num ${avg>0?'clv-pos':avg<0?'clv-neg':''}">${avg>0?'+':''}${avg.toFixed(1)} pts</div><div class="sub">Beat the line on ${b} of ${L.length}</div>`})()}</div>
    <div class="stat"><div class="k">Chance to win week</div><div class="v num">${pct(p==='CAT'?pCat:pAll)}</div></div>
    <div class="stat"><div class="k">Expected covers left</div><div class="v num">${G.filter(g=>g.p===p&&g.status!=='final').reduce((a,g)=>a+g.pc,0).toFixed(1)} of ${t.open}</div></div>
   </div></div>`}).join('');
@@ -229,7 +234,7 @@ const card=g=>{
   else{const m=Math.abs(g.margin);const word=g.status==='final'?(g.res==='W'?'Covered':g.res==='L'?'Did not cover':'Push'):(g.res==='W'?'Covering':g.res==='L'?'Not covering':'Right on the number');cov=`<div class="cov ${cls}">${word}${g.res!=='P'?' by '+m:''}</div>`}
   return `<div class="g ${cls}"><div><div class="who"><span class="chip ${esc(g.p)}">${esc(g.p)}</span>Game ${esc(g.g)}</div>
   <div class="pick">${esc(String(g.pick).trim())} ${esc(sp(g.spread))} ${g.pr!=='NR'?`<span class="r">#${esc(g.pr)}</span>`:''}</div>
-  <div class="vs">vs ${esc(String(g.opp).trim())}${g.or!=='NR'?' #'+esc(g.or):''}</div></div>
+  <div class="vs">vs ${esc(String(g.opp).trim())}${g.or!=='NR'?' #'+esc(g.or):''}</div>${g.close==null?'':`<div class="line">Picked at ${esc(sp(g.spread))} · ${g.status==='pre'?'line now':'closed'} ${esc(sp(g.close))} · <b class="${g.clv>0?'clv-pos':g.clv<0?'clv-neg':''}">${g.clv===0?'same as the close':(g.clv>0?'+':'')+g.clv+' pts '+(g.status==='pre'?'vs now':'vs close')}</b></div>`}</div>
   <div><div class="score">${score}</div><div class="st">${st}</div></div>${cov}${g.status==='final'?'':`<div class="pc">Cover chance<span class="bar"><i style="width:${Math.round(g.pc*100)}%;background:${g.pc>=.5?'var(--win)':'var(--loss)'}"></i></span><b>${pct(g.pc)}</b></div>`}</div>`;
 };
 const sec=(id,title,list,note)=>{$(id).innerHTML=list.length?`<h2 class="sec">${title} <small>${note}</small></h2><div class="games">${list.map(card).join('')}</div>`:''};
@@ -338,10 +343,39 @@ function merge(P,events){
       const mine=ml(o[side+'TeamOdds']?.moneyLine??o.moneyline?.[side]?.close?.odds??o.moneyline?.[side]?.open?.odds);
       const theirs=ml(o[oth+'TeamOdds']?.moneyLine??o.moneyline?.[oth]?.close?.odds??o.moneyline?.[oth]?.open?.odds);
       if(mine!=null&&theirs!=null){wp=+(100*mine/(mine+theirs)).toFixed(1);store[ev.id]=wp}}}
-    return {...g,kick,status,ps:status==='pre'?null:+me.score,os:status==='pre'?null:+(them?.score??0),wp,clock};
+    return {...g,kick,status,ps:status==='pre'?null:+me.score,os:status==='pre'?null:+(them?.score??0),wp,clock,evId:ev.id,side:me.homeAway};
   });
   try{localStorage.setItem('bbi-wp',JSON.stringify(store))}catch(e){}
   return {week:P.week,updated:new Date().toISOString(),season:P.season,games};
+}
+
+/* closing lines: ESPN's game summary keeps the opening and closing spread after kickoff.
+   Lines for games that have started are frozen, so they're fetched once and remembered. */
+const LKEY='bbi-lines';
+let LINES=(()=>{try{return JSON.parse(localStorage.getItem(LKEY)||'{}')}catch(e){return{}}})();
+const num=v=>{if(v==null)return null;const t=String(v).trim();if(/^(pk|even|ev)$/i.test(t))return 0;const n=parseFloat(t.replace('+',''));return isNaN(n)?null:n};
+async function lineFor(g){
+  const c=LINES[g.evId], fresh=c&&(c.frozen||Date.now()-c.t<10*60e3);
+  if(fresh)return c;
+  try{
+    const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event='+g.evId,{cache:'no-store'});
+    if(!r.ok)return c||null;
+    const o=((await r.json()).pickcenter||[])[0];if(!o)return c||null;
+    const ps=o.pointSpread||{},m=o.moneyline||{};
+    const v={t:Date.now(),frozen:g.status!=='pre',
+      home:{open:num(ps.home?.open?.line),close:num(ps.home?.close?.line)},away:{open:num(ps.away?.open?.line),close:num(ps.away?.close?.line)},
+      mlHome:m.home?.close?.odds??o.homeTeamOdds?.moneyLine??null,mlAway:m.away?.close?.odds??o.awayTeamOdds?.moneyLine??null};
+    LINES[g.evId]=v;try{localStorage.setItem(LKEY,JSON.stringify(LINES))}catch(e){}
+    return v;
+  }catch(e){return c||null}
+}
+async function addLines(D){
+  await Promise.all(D.games.filter(g=>g.evId).map(async g=>{
+    const L=await lineFor(g);if(!L)return;const me=L[g.side];
+    if(me&&me.close!=null){g.close=me.close;g.open=me.open;g.clv=Math.round((g.spread-me.close)*10)/10}
+    if(g.wp==null&&L.mlHome!=null&&L.mlAway!=null){const a=ml(g.side==='home'?L.mlHome:L.mlAway),b=ml(g.side==='home'?L.mlAway:L.mlHome);if(a!=null&&b!=null)g.wp=+(100*a/(a+b)).toFixed(1)}
+  }));
+  return D;
 }
 
 async function tick(){
@@ -349,7 +383,7 @@ async function tick(){
   try{if(!picks||Date.now()-picksAt>PICKS_EVERY){picks=await loadPicks();picksAt=Date.now()}}
   catch(e){err="Can't read the BBI Playbook sheet. Check it's shared as \"Anyone with the link can view\". "}
   if(picks){
-    try{const ev=await loadScores();lastGood=merge(picks,ev)}
+    try{const ev=await loadScores();lastGood=await addLines(merge(picks,ev))}
     catch(e){err+="Can't reach ESPN scores right now; showing the last scores loaded."}
     if(lastGood)render(lastGood);
   }
