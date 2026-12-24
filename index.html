@@ -286,7 +286,7 @@ $('axelead').textContent=holder?`${holder} ${allDone?'holds':'is in line for'} t
 $('seasonnote').textContent=`Season money including ${D.week} as projected now. Before this week: ${S.catMoney===0?'even':(S.catMoney>0?'CAT':'AllDay')+' +$'+Math.abs(S.catMoney)}. Weekly record entering ${D.week}: CAT ${S.weekly.CAT}-${S.weekly.AllDay}-${S.weekly.T}.`;
 /* week-by-week race chart: bars = each week's payout, line = running total (up = CAT, down = AllDay) */
 const H=(S.history||[]).map(h=>({n:h.n,net:h.net,proj:false}));
-H.push({n:+String(D.week).replace(/\D/g,''),net:catProj,proj:!allDone});
+H.push({n:S.n??+String(D.week).replace(/\D/g,''),net:catProj,proj:!allDone});
 let run=0;H.forEach(h=>{run+=h.net;h.run=run});
 const race=$('race');
 const drawRace=()=>{const W=race.clientWidth,Ht=race.clientHeight;if(!W)return;
@@ -299,7 +299,7 @@ const drawRace=()=>{const W=race.clientWidth,Ht=race.clientHeight;if(!W)return;
   o+=`<text x="${W-padR-2}" y="${padT+12}" font-size="12" fill="var(--cat)" font-weight="600" text-anchor="end">▲ CAT ahead</text><text x="${W-padR-2}" y="${padT+ch-6}" font-size="12" fill="var(--all)" font-weight="600" text-anchor="end">▼ AllDay ahead</text>`;
   H.forEach((h,i)=>{const x=X(i)-Math.min(bw*.32,16),w=Math.min(bw*.64,32),y0=Y(0),y1=Y(h.net);
     o+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${w}" height="${Math.max(1,Math.abs(y1-y0))}" rx="3" fill="${h.net>=0?'var(--cat)':'var(--all)'}" opacity="${h.proj?.4:.75}" ${h.proj?'stroke-dasharray="3 3" stroke="var(--ink)"':''}/>`;
-    if(W>=520||i%2===0||i===H.length-1)o+=`<text x="${X(i)}" y="${Ht-8}" font-size="11" fill="var(--mute)" text-anchor="middle">${W<520?'':'Wk '}${h.n}</text>`});
+    if(W>=520||i%2===0||i===H.length-1)o+=`<text x="${X(i)}" y="${Ht-8}" font-size="11" fill="var(--mute)" text-anchor="middle">${h.n===99?'Bowl':(W<520?'':'Wk ')+h.n}</text>`});
   o+=`<polyline points="${H.map((h,i)=>X(i)+','+Y(h.run)).join(' ')}" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linejoin="round"/>`;
   H.forEach((h,i)=>{o+=`<circle cx="${X(i)}" cy="${Y(h.run)}" r="${i===H.length-1?5:3.5}" fill="var(--gold)" stroke="var(--panel)" stroke-width="1.5"/>`});
   const last=H[H.length-1];o+=`<text x="${Math.min(X(H.length-1),W-padR-30)}" y="${Y(last.run)-10}" font-size="13" font-weight="700" fill="var(--ink)" text-anchor="middle">${last.run===0?'Even':(last.run>0?'CAT +$':'AllDay +$')+Math.abs(last.run)}</text>`;
@@ -323,7 +323,10 @@ const SHEET='19V_6bScV9Hwi0ovDVcpu72IyE1jmGnYSDcS9ipf06L0', TAB='2026 Picks';
 const SCORE_EVERY=60e3, PICKS_EVERY=10*60e3;
 let picks=null, picksAt=0, lastGood=null;
 
-const wk=s=>{const m=String(s).match(/^Week\s+(\d+)/i);return m?+m[1]:null};
+/* "Week 14" -> 14; "Bowl Season" (or Postseason/Playoff) -> 99, so it sorts after every regular week */
+const BOWL=99;
+const wk=s=>{const t=String(s).trim(),m=t.match(/^Week\s+(\d+)/i);if(m)return +m[1];return /bowl|postseason|playoff/i.test(t)?BOWL:null};
+const wkLabel=n=>n===BOWL?'Bowl Season':'Week '+n;
 
 /* the sheet is loaded as a script (works from a saved file too, where Google blocks fetch) */
 const sheetRows=(tab=TAB,headers=1,range='')=>new Promise((resolve,reject)=>{
@@ -353,8 +356,8 @@ async function loadPicks(){
   /* ask for the Annual Record row on its own: in a wider range Google drops the text in number columns */
   try{const o=await sheetRows('Overall Summary',0,'B9:D9');const r=o.find(x=>x.some(c=>/annual record/i.test(c)));
     if(r){const i=r.findIndex(c=>/annual record/i.test(c));if(r[i+1]&&r[i+2])alltime={CAT:r[i+1],AllDay:r[i+2]}}}catch(e){}
-  return {week:'Week '+N,
-    alltime,season:{CAT:tot.CAT,AllDay:tot.AllDay,catMoney:20*((tot.CAT.w-tot.CAT.l)-(tot.AllDay.w-tot.AllDay.l)),weekly,history},
+  return {week:wkLabel(N),n:N,
+    alltime,season:{CAT:tot.CAT,AllDay:tot.AllDay,catMoney:20*((tot.CAT.w-tot.CAT.l)-(tot.AllDay.w-tot.AllDay.l)),weekly,history,n:N},
     games:cur.map(r=>({g:+r[2],p:r[1].trim(),pick:r[3].trim(),pr:(r[4]||'NR').trim(),opp:r[5].trim(),or:(r[6]||'NR').trim(),spread:parseFloat(r[7])}))
       .filter(g=>!isNaN(g.spread)).sort((a,b)=>a.g-b.g)};
 }
@@ -368,22 +371,28 @@ const key=s=>{const n=norm(s);return ALIAS[n]||n};
 const teamKeys=c=>{const t=c.team||{};return [t.location,t.shortDisplayName,t.displayName,t.abbreviation,t.name].filter(Boolean).map(key)};
 const ml=v=>{const n=parseFloat(String(v??'').replace('+',''));if(isNaN(n)||n===0)return null;return n<0?-n/(-n+100):100/(n+100)};
 
-async function loadScores(){
-  /* ESPN's default view is the current college football week (FBS games) */
-  const res=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=80&limit=500',{cache:'no-store'});
-  if(!res.ok)throw new Error('espn');
-  return (await res.json()).events||[];
+async function loadScores(P){
+  const base='https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?limit=500';
+  /* regular season: ESPN's default view is the current week (FBS games).
+     Bowl season spans several weeks, so ask for mid-December through January, FBS (80) and FCS (81). */
+  let urls=[base+'&groups=80'];
+  if(P&&P.n===BOWL){const d=new Date(),y=d.getMonth()<6?d.getFullYear()-1:d.getFullYear();
+    const range=`&dates=${y}1210-${y+1}0131`;urls=[base+'&groups=80'+range,base+'&groups=81'+range]}
+  const all=await Promise.all(urls.map(async u=>{const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw new Error('espn');return (await res.json()).events||[]}));
+  const seen=new Set();return all.flat().filter(e=>!seen.has(e.id)&&seen.add(e.id));
 }
 
 function merge(P,events){
   const store=(()=>{try{return JSON.parse(localStorage.getItem('bbi-wp')||'{}')}catch(e){return{}}})();
   const games=P.games.map(g=>{
     const pk=key(g.pick),ok=key(g.opp);
-    let best=null;
+    const cands=[];
     for(const ev of events){const c=ev.competitions&&ev.competitions[0];if(!c)continue;
       const me=c.competitors.find(x=>teamKeys(x).includes(pk));if(!me)continue;
-      const them=c.competitors.find(x=>x!==me);const both=them&&teamKeys(them).includes(ok);
-      if(!best||both&&!best.both)best={ev,c,me,them,both}}
+      const them=c.competitors.find(x=>x!==me);const both=!!(them&&teamKeys(them).includes(ok));
+      cands.push({ev,c,me,them,both})}
+    const full=cands.filter(x=>x.both).sort((a,b)=>new Date(b.ev.date)-new Date(a.ev.date));
+    const best=full[0]||(cands.length===1?cands[0]:null);
     if(!best)return {...g,status:'pre',ps:null,os:null,wp:null,clock:'',kick:'Not in ESPN feed yet'};
     const {ev,c,me,them}=best, st=c.status||ev.status, ty=st.type||{};
     const status=ty.state==='post'?(ty.completed===false?'pre':'final'):ty.state==='in'?'live':'pre';
@@ -391,7 +400,7 @@ function merge(P,events){
     if(status==='live'){const p=st.period||0;
       clock=/HALFTIME/.test(ty.name)?'Half':/END_PERIOD/.test(ty.name)?`End Q${p}`:p>4?'OT':`Q${p} ${st.displayClock||''}`}
     const d=new Date(ev.date);
-    let kick=d.toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});
+    let kick=d.toLocaleString([], P.n===BOWL?{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}:{weekday:'short',hour:'numeric',minute:'2-digit'});
     if(/POSTPONED|CANCELED|DELAYED/.test(ty.name||''))kick=ty.shortDetail||ty.description||kick;
     /* pregame win probability from the moneylines, remembered once the game starts */
     let wp=store[ev.id]??null;
@@ -403,7 +412,7 @@ function merge(P,events){
     return {...g,kick,status,ps:status==='pre'?null:+me.score,os:status==='pre'?null:+(them?.score??0),wp,clock,evId:ev.id,side:me.homeAway};
   });
   try{localStorage.setItem('bbi-wp',JSON.stringify(store))}catch(e){}
-  return {week:P.week,updated:new Date().toISOString(),season:P.season,alltime:P.alltime,games};
+  return {week:P.week,n:P.n,updated:new Date().toISOString(),season:P.season,alltime:P.alltime,games};
 }
 
 /* closing lines: ESPN's game summary keeps the opening and closing spread after kickoff.
@@ -440,7 +449,7 @@ async function tick(){
   try{if(!picks||Date.now()-picksAt>PICKS_EVERY){picks=await loadPicks();picksAt=Date.now()}}
   catch(e){err="Can't read the BBI Playbook sheet. Check it's shared as \"Anyone with the link can view\". "}
   if(picks){
-    try{const ev=await loadScores();lastGood=await addLines(merge(picks,ev))}
+    try{const ev=await loadScores(picks);lastGood=await addLines(merge(picks,ev))}
     catch(e){err+="Can't reach ESPN scores right now; showing the last scores loaded."}
     if(lastGood)render(lastGood);
   }
