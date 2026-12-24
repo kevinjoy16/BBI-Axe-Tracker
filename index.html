@@ -373,13 +373,12 @@ const ml=v=>{const n=parseFloat(String(v??'').replace('+',''));if(isNaN(n)||n===
 
 async function loadScores(P){
   const base='https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?limit=500';
-  /* regular season: ESPN's default view is the current week (FBS games).
-     Bowl season spans several weeks, so ask for mid-December through January, FBS (80) and FCS (81). */
-  let urls=[base+'&groups=80'];
-  if(P&&P.n===BOWL){const d=new Date(),y=d.getMonth()<6?d.getFullYear()-1:d.getFullYear();
-    const range=`&dates=${y}1210-${y+1}0131`;urls=[base+'&groups=80'+range,base+'&groups=81'+range]}
-  const all=await Promise.all(urls.map(async u=>{const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw new Error('espn');return (await res.json()).events||[]}));
-  const seen=new Set();return all.flat().filter(e=>!seen.has(e.id)&&seen.add(e.id));
+  /* ESPN's default view is the current week; in December/January that is the whole postseason (all bowls + CFP).
+     In bowl season also ask for FCS (group 81) for its playoff games; that one is optional. */
+  const get=async u=>{const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw new Error('espn');return (await res.json()).events||[]};
+  const fbs=await get(base+'&groups=80');
+  let fcs=[];if(P&&P.n===BOWL){try{fcs=await get(base+'&groups=81')}catch(e){}}
+  const seen=new Set();return [...fbs,...fcs].filter(e=>!seen.has(e.id)&&seen.add(e.id));
 }
 
 function merge(P,events){
